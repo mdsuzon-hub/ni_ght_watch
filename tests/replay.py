@@ -4,7 +4,7 @@ import asyncio, json, sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import httpx
 
-FIELDS = ["decision", "reason_codes", "matched_rules", "actions", "balance_after"]
+FIELDS = ["decision", "reason_codes", "matched_rules", "actions", "balance_after", "error"]
 
 async def main(path, base):
     night = json.load(open(path))
