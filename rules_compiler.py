@@ -158,11 +158,18 @@ TOKEN_RE = re.compile(
 
 def _prep(cond: str, qv):
     c = cond
+    c = re.sub(
+        r"[(\s,]*(?:(?:where\s+)?(?:the\s+current|this)\s+[\w-]+\s+does\s+not\s+count"
+        r"|(?:not\s+(?:counting|including)|excluding)\s+(?:this|the\s+current|it)(?:\s+[\w-]+)?)[)\s,]*",
+        " ", c)
+    c = re.sub(
+        r"[(\s,]*(?:(?:where\s+)?(?:the\s+current|this)\s+[\w-]+\s+(?:also\s+)?counts(?:\s+if\s+it\s+qualifies)?"
+        r"|(?:with\s+)?(?:the\s+current|this)\s+[\w-]+\s+included"
+        r"|\b(?:counting|including|plus)\s+(?:this|the\s+current|it)(?:\s+[\w-]+)?)[)\s,]*",
+        " including_current ", c)
     c = re.sub(r"\([^)]*\)", " ", c)
     c = re.sub(r"on top of (?:both|all) of (?:those|these|them)|on top of (?:that|those|these|both|all)"
                r"|in addition to (?:both |all )?(?:of )?(?:those|these|that)", " ", c)
-    c = re.sub(r",?\s*(?:not (?:counting|including)|excluding) (?:this|the current|it)(?: [\w-]+)?\s*,?", " ", c)
-    c = re.sub(r",?\s*\b(?:counting|including|plus) (?:this|the current|it)(?: [\w-]+)?\s*,?", " including this ", c)
     c = re.sub(r",?\s*both ends(?: of the window)? included\s*,?", " ", c)
     c = re.sub(r",?\s*rounded down\s*,?", " ", c)
     c = re.sub(r",?\s*counted on a calendar in dhaka\s*,?", " ", c)
@@ -289,9 +296,10 @@ class _Parser:
 
 
 # =========================================================================== atoms
-WIN1 = re.compile(r"(?:\b(?:in|during|over|within|across)\s+)?(?:the\s+)?(?:(?:last|past|previous|preceding)\s+)?"
-                  r"(\d+)\s+minutes?\s+(?:before|prior to)\s+(?:this|the current)(?:\s+[\w-]+)?")
-WIN2 = re.compile(r"\b(?:in|during|over|within|across)\s+the\s+(?:last|past|previous|preceding)\s+(\d+)\s+minutes?")
+WIN1 = re.compile(r"(?:\b(?:whose\s+time\s+is\s+)?(?:in|during|over|within|across)\s+)?(?:the\s+)?"
+                  r"(?:(?:last|past|previous|preceding)\s+)?(\d+)\s+minutes?\s+"
+                  r"(?:before|prior to|leading up to|up to)\s+(?:this|the(?:\s+current)?|it\b)(?:\s+[\w-]+)?")
+WIN2 = re.compile(r"\b(?:in|during|over|within|across)\s+(?:the\s+)?(?:last|past|previous|preceding)\s+(\d+)\s+minutes?")
 
 ENUMS = {
     "event.customer.segment": {"students": "STUDENT", "student": "STUDENT", "salaried": "SALARIED",
@@ -385,7 +393,7 @@ def resolve_subject(a, win, inc):
             return "f.mins_since_fail", "num", None
         if cnt:
             if _has(a, r"same device|that device|this device|device"):
-                return "f.dev_fail_30m", "num", None
+                return _win({30: "f.dev_fail_30m"}, win), "num", None
             return _win({20: "f.failed_logins_20m", 30: "f.failed_logins_30m", 45: "f.failed_logins_45m",
                          60: "f.failed_logins_60m", 25: "f.failed_25m"}, win), "num", None
     if _has(a, r"successful login|logged in successfully|successfully logged in|successful log-?in") and ago:
@@ -418,47 +426,53 @@ def resolve_subject(a, win, inc):
         return "counterparty.is_new", "bool", None
     # --- outgoing-payment features
     if _has(a, r"outgoing"):
-        if _has(a, r"never paid|new payee") and _has(a, r"total|sum"):
-            return "f.out_new_sum_90m", "num", None
+        if _has(a, r"never paid|new payee|first_seen") and _has(a, r"total|sum"):
+            return _win({90: "f.out_new_sum_90m"}, win), "num", None
         if _has(a, r"total|sum|worth|amount"):
-            if inc and win in (None, 30):
-                return "f.out_sum_30m_inc", "num", None
+            if inc:
+                return _win({30: "f.out_sum_30m_inc"}, win), "num", None
             return _win({15: "f.out_sum_15m", 30: "f.out_sum_30m", 60: "f.out_sum_60m", 90: "f.out_sum_90m"}, win), "num", None
         return _win({10: "f.out_count_10m", 15: "f.out_count_15m", 20: "f.out_count_20m", 25: "f.out_count_25m",
                      30: "f.out_count_30m", 60: "f.out_cnt_60m"}, win), "num", None
     big = _has(a, r"largest|biggest|highest|maximum|max\b")
     # --- card
     if _has(a, r"\bcard\b") and not _has(a, r"card (?:id|number)"):
-        if _has(a, r"(?:of|for|worth|at most)\s+100\s*(?:taka\s*)?(?:orless)?") and not big:
-            return "f.small_card_10m", "num", None
+        if _has(a, r"(?:is|was|of|for|worth|at most|no more than)\s+100\s*(?:taka\s*)?(?:orless)?|\b100\s*(?:taka\s*)?orless\b") and not big:
+            return _win({10: "f.small_card_10m"}, win), "num", None
         if big:
             return _win({30: "f.card_max_30m", 120: "f.card_max_120m"}, win), "num", None
         if cnt:
             return _win({5: "f.card_cnt_5m", 10: "f.card_count_10m", 15: "f.card_txn_15m", 30: "f.card_30m"}, win), "num", None
     # --- cash-outs
     if _has(a, r"cash-?outs?|cash outs?") and not _has(a, r"transfers_or_cashouts"):
-        if _has(a, r"agents?") and _has(a, r"different|distinct|number of"):
-            return "f.agents_90m", "num", None
+        if _has(a, r"agents?") and _has(a, r"different|distinct|unique|number of"):
+            return _win({90: "f.agents_90m"}, win), "num", None
         if big:
-            return "f.cash_max_45m", "num", None
+            return _win({45: "f.cash_max_45m"}, win), "num", None
         if cnt:
+            if win == 60 and _has(a, r"same account|this account") and not _has(a, r"customer"):
+                return "unknown.window", "num", None
+            if win == 10 and _has(a, r"same customer|this customer") and not _has(a, r"account"):
+                return "unknown.window", "num", None
             return _win({10: "f.cashouts_10m", 60: "f.cash_count_60m"}, win), "num", None
-    if _has(a, r"agents?\b") and _has(a, r"different|distinct"):
-        return "f.agents_90m", "num", None
+    if _has(a, r"agents?\b") and _has(a, r"different|distinct|unique"):
+        return _win({90: "f.agents_90m"}, win), "num", None
     if _has(a, r"\bbills?\b") and cnt and _has(a, r"payments?|paid|bills"):
-        return "f.bills_20m", "num", None
+        return _win({20: "f.bills_20m"}, win), "num", None
     # --- transfers / devices / payees
     if _has(a, r"transfers_or_logins") and _has(a, r"total|sum|amount"):
-        return "f.cust_amt_60m", "num", None
-    if big and _has(a, r"transfer"):
-        return "f.tr_max_60m", "num", None
-    if _has(a, r"different|distinct") and _has(a, r"devices"):
-        return "f.devices_60m", "num", None
-    if _has(a, r"different|distinct") and _has(a, r"customers|people|users|persons") and _has(a, r"device"):
-        return "f.dev_people_60m", "num", None
+        return _win({60: "f.cust_amt_60m"}, win), "num", None
+    if _has(a, r"never paid|new payee|first_seen") and _has(a, r"total|sum") and _has(a, r"transfers?\b"):
+        return _win({90: "f.out_new_sum_90m"}, win), "num", None
+    if big and _has(a, r"\btransfers?\b") and not _has(a, r"transfers_or_cashouts|transfers_or_logins"):
+        return _win({60: "f.tr_max_60m"}, win), "num", None
+    if _has(a, r"(?:different|distinct|unique)\s+(?:values\s+of\s+)?(?:the\s+)?(?:event[.\s]+)?devices?\b"):
+        return _win({60: "f.devices_60m"}, win), "num", None
+    if _has(a, r"(?:different|distinct|unique)\s+(?:values\s+of\s+)?(?:the\s+)?(?:event[.\s]+)?(?:customers?|people|users?|persons?)\b") and _has(a, r"device"):
+        return _win({60: "f.dev_people_60m"}, win), "num", None
     if _has(a, r"device") and _has(a, r"10000") and cnt:
-        return "f.dev_big_60m", "num", None
-    if _has(a, r"different|distinct") and _has(a, r"accounts|senders|payers|customers") and _has(a, r"payee|same account|counterparty"):
+        return _win({60: "f.dev_big_60m"}, win), "num", None
+    if _has(a, r"different|distinct|unique") and _has(a, r"accounts?|senders?|payers?|customers?") and _has(a, r"payee|same account|counterparty"):
         if win == 15:
             return "f.senders_15m", "num", None
         if win == 30:
@@ -529,13 +543,15 @@ def parse_atom(a, qv, lists):
             win = int(m.group(1))
             a = a[:m.start()] + " " + a[m.end():]
             break
-    inc = bool(re.search(r"\b(?:including|counting|plus) (?:this|the current|it)\b", a))
+    inc = "including_current" in a
     kw, kind, extra = resolve_subject(a, win, inc)
     # descriptor numbers that belong to the subject, not the comparison
     if kw == "f.small_card_10m":
-        a = re.sub(r"(?:of|for|worth|at most)\s+100\s*(?:taka\s*)?(?:orless)?", " ", a)
+        a = re.sub(r"(?:whose\s+(?:event\s*)?amount\s+)?(?:is\s+|was\s+|of\s+|for\s+|worth\s+)?"
+                   r"(?:at\s+most\s+|no\s+more\s+than\s+)?100\s*(?:taka\s*)?(?:orless)?", " ", a, count=1)
     if kw == "f.dev_big_60m":
-        a = re.sub(r"(?:of|for|worth|at least)\s+10000\s*(?:taka\s*)?(?:ormore)?", " ", a)
+        a = re.sub(r"(?:whose\s+(?:event\s*)?amount\s+)?(?:is\s+|was\s+|of\s+|for\s+|worth\s+)?"
+                   r"(?:at\s+least\s+)?10000\s*(?:taka\s*)?(?:ormore)?", " ", a, count=1)
 
     # ---- event type atom
     if kw == "event.type":
