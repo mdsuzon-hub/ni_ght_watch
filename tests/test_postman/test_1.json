@@ -1,0 +1,157 @@
+// with 60m rules
+
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 1,
+  "type": "SESSION_START",
+  "ts": "2026-12-10T22:00:00+06:00",
+  "received_at": "2026-12-10T22:00:00+06:00",
+  "config": {
+    "night_start": "2026-12-10T22:00:00+06:00",
+    "night_end": "2026-12-11T04:00:00+06:00",
+    "hold_capacity_per_hour": 1,
+    "gap_timeout_ms": 1500,
+    "accounts": [
+      { "account_id": "A-201", "customer_id": "C-201", "balance": 100000 },
+      { "account_id": "A-202", "customer_id": "C-202", "balance": 15000 }
+    ],
+    "rules": {
+      "version": "R-LIVE-1",
+      "default": { "decision": "APPROVE", "reason": "NONE" },
+      "rules": [
+        {
+          "id": "R-ATO-60M",
+          "priority": 10,
+          "enabled": true,
+          "text": "If the customer's SIM was swapped 60 minutes ago or less, and the number of earlier logins of the same customer whose success equals false in the 60 minutes before this event is 2 or more, hold it for the analysts as an account takeover, and keep checking the rest."
+        },
+        {
+          "id": "R-MULE-60M",
+          "priority": 20,
+          "enabled": true,
+          "text": "If the number of earlier MFS cash-outs or transfers of the same device whose amount is 10000 Taka or more in the 60 minutes before this event is 2 or more, decline it as mule activity, freeze the account, and don't check any further rules."
+        }
+      ]
+    }
+  }
+}
+
+// Failed Login #1
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 2,
+  "type": "LOGIN",
+  "ts": "2026-12-10T22:05:00+06:00",
+  "received_at": "2026-12-10T22:05:01+06:00",
+  "customer": {
+    "id": "C-201", "segment": "SALARIED", "age_band": "26-35",
+    "account_age_days": 900, "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Dhaka"
+  },
+  "device_id": "D-99",
+  "geo": "Dhaka",
+  "success": false
+}
+
+// Failed Login #2
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 3,
+  "type": "LOGIN",
+  "ts": "2026-12-10T22:10:00+06:00",
+  "received_at": "2026-12-10T22:10:01+06:00",
+  "customer": {
+    "id": "C-201", "segment": "SALARIED", "age_band": "26-35",
+    "account_age_days": 900, "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Dhaka"
+  },
+  "device_id": "D-99",
+  "geo": "Dhaka",
+  "success": false
+}
+
+// SIM Swap
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 4,
+  "type": "SIM_SWAP",
+  "ts": "2026-12-10T22:15:00+06:00",
+  "received_at": "2026-12-10T22:15:01+06:00",
+  "customer": {
+    "id": "C-201", "segment": "SALARIED", "age_band": "26-35",
+    "account_age_days": 900, "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Dhaka"
+  }
+}
+
+// ransfer #1
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 5,
+  "type": "TRANSFER",
+  "ts": "2026-12-10T22:20:00+06:00",
+  "received_at": "2026-12-10T22:20:01+06:00",
+  "customer": {
+    "id": "C-201", "segment": "SALARIED", "age_band": "26-35",
+    "account_age_days": 900, "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Dhaka"
+  },
+  "account_id": "A-201",
+  "amount": 20000,
+  "rail": "NPSB",
+  "device_id": "D-99",
+  "geo": "Dhaka",
+  "counterparty": {
+    "account_id": "X-881", "bank": "Eastern Bank", "name": "Unknown Trader", "first_seen": null
+  },
+  "memo": "urgent transfer"
+}
+
+// Internal Transfer #2
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 6,
+  "type": "TRANSFER",
+  "ts": "2026-12-10T22:25:00+06:00",
+  "received_at": "2026-12-10T22:25:01+06:00",
+  "customer": {
+    "id": "C-201", "segment": "SALARIED", "age_band": "26-35",
+    "account_age_days": 900, "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Dhaka"
+  },
+  "account_id": "A-201",
+  "amount": 15000,
+  "rail": "INTERNAL",
+  "device_id": "D-99",
+  "geo": "Dhaka",
+  "counterparty": {
+    "account_id": "A-202", "bank": "Byte City Bank", "name": "Friend", "first_seen": "2026-01-10"
+  }
+}
+
+// Analyst Verdict
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 7,
+  "type": "ANALYST_VERDICT",
+  "ts": "2026-12-10T22:30:00+06:00",
+  "received_at": "2026-12-10T22:30:00+06:00",
+  "ref_seq": 5,
+  "verdict": "FRAUD"
+}
+
+// Transfer #3
+{
+  "session_id": "S-POSTMAN-01",
+  "seq": 8,
+  "type": "TRANSFER",
+  "ts": "2026-12-10T22:35:00+06:00",
+  "received_at": "2026-12-10T22:35:01+06:00",
+  "customer": {
+    "id": "C-201", "segment": "SALARIED", "age_band": "26-35",
+    "account_age_days": 900, "last_active_days": 1, "avg_monthly_out": 30000, "home_geo": "Dhaka"
+  },
+  "account_id": "A-201",
+  "amount": 12000,
+  "rail": "NPSB",
+  "device_id": "D-99",
+  "geo": "Dhaka",
+  "counterparty": {
+    "account_id": "X-882", "bank": "City Bank", "name": "Mule Account", "first_seen": null
+  }
+}

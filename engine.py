@@ -283,6 +283,23 @@ def combine(matched, default):
     return final, (real or ["NONE"])
 
 
+def _fmt(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return "null" if v is None else str(v)
+
+
+def _explain(decision, reasons, ids, facts):
+    """Compact, reference-style text: 'HOLD by R-1 (ACCOUNT_TAKEOVER); facts: a=1, b=true.'"""
+    by = f" by {', '.join(ids)}" if ids else ""
+    head = f"{decision}{by} ({', '.join(reasons)})"
+    if not ids:
+        head += "; no rule matched"
+    if facts:
+        return f"{head}; facts: {', '.join(f'{k}={_fmt(v)}' for k, v in facts.items())}."
+    return head + "."
+
+
 # --------------------------------------------------------------------------- session
 class Session:
     def __init__(self, sid, cfg):
@@ -385,7 +402,7 @@ class Session:
         ids = [r["id"] for r in matched]
         return {"decision": decision, "reason_codes": reasons, "matched_rules": ids, "actions": actions,
                 "balance_after": self.balance[a], "facts": facts,
-                "explanation": f"{decision} ({', '.join(reasons)}); matched rules: {ids or 'none'}; facts: {facts}."}
+                "explanation": _explain(decision, reasons, ids, facts)}
 
     # ---- analyst verdicts
     def _verdict(self, ev):

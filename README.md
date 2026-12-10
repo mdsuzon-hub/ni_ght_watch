@@ -8,7 +8,7 @@
     python tests/test_compiler.py                # rule-text phrasings
 
 Deploy: any host that runs the Dockerfile or Procfile (Render, Railway, Fly). Keep it always-on for the 48h window.
-Optional: set ANTHROPIC_API_KEY to enable the LLM fallback for rule texts the parser can't read (NW_LLM_MODEL to change model).
+No LLM anywhere: rule texts are compiled by the deterministic parser only. Unparseable text -> 422 COMPILATION_FAILED (logged), never a guess.
 
 ## Layout
 - app.py            /health, /decide (MALFORMED_JSON handled here)
@@ -16,7 +16,6 @@ Optional: set ANTHROPIC_API_KEY to enable the LLM fallback for rule texts the pa
 - engine.py         session state, 49 features, built-in facts, rule eval, pipeline steps 2-7, holds/verdicts/freeze
 - rules_compiler.py English -> compiled rule (outcome extraction, structure parser, atom catalog)
 - validation.py     400 error codes
-- llm_fallback.py   optional
 
 ## ASSUMPTIONS TO VERIFY (not defined in the text you pasted)
 1. Several rules match: final decision = most severe (DECLINE > HOLD > APPROVE); reason_codes = reasons of matched

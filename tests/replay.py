@@ -33,14 +33,17 @@ async def main(path, base):
             results.append(await send(dl[i])); i += 1
     for d, r in sorted(results, key=lambda x: x[0]["event"]["seq"]):
         exp, got = d["body"], r.json()
-        errs = []
+        errs, notes = [], []
         if r.status_code != d["status"]: errs.append(f"status {r.status_code}!={d['status']}")
-        for f in FIELDS:
-            if f in exp and exp.get(f) != got.get(f): errs.append(f"{f}: {got.get(f)} != {exp.get(f)}")
-        for k, v in (exp.get("facts") or {}).items():
-            if (got.get("facts") or {}).get(k) != v: errs.append(f"fact {k}: {(got.get('facts') or {}).get(k)} != {v}")
+        for f, ev in exp.items():          # every expected field, exact equality (facts: whole object)
+            if f == "explanation":
+                if got.get(f) != ev: notes.append(f"explanation differs (unscored): {got.get(f)!r} != {ev!r}")
+            elif got.get(f) != ev:
+                errs.append(f"{f}: {got.get(f)} != {ev}")
+        for f in got:
+            if f not in exp and f not in ("explanation",): notes.append(f"extra field {f}={got[f]!r}")
         total += 1
-        print(("OK  " if not errs else "FAIL"), "seq", d["event"]["seq"], d["event"]["type"], errs or "")
+        print(("OK  " if not errs else "FAIL"), "seq", d["event"]["seq"], d["event"]["type"], errs or "", *(["| " + n for n in notes]))
         bad += bool(errs)
     print(f"\n{total-bad}/{total} deliveries match")
     sys.exit(1 if bad else 0)
